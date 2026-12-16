@@ -1,0 +1,1290 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>J.A.R.V.I.S. // Neural OS Lite</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Orbitron & Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Orbitron:wght@500;700;900&display=swap" rel="stylesheet">
+    <!-- Font Awesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Marked.js for clean Markdown formatting -->
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+
+    <style>
+        :root {
+            --neon-cyan: #00f3ff;
+            --neon-magenta: #ff00aa;
+            --neon-purple: #8b5cf6;
+            --neon-gold: #fbbf24;
+            --neon-emerald: #10b981;
+            --bg-deep: #050816;
+        }
+
+        * {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: var(--bg-deep);
+            color: #e2e8f0;
+            font-family: 'Inter', sans-serif;
+            overflow-x: hidden;
+            /* Static CSS gradient background — zero GPU repaint overhead */
+            background-image:
+                radial-gradient(circle at 12% 20%, rgba(139, 92, 246, 0.16), transparent 40%),
+                radial-gradient(circle at 88% 25%, rgba(0, 243, 255, 0.14), transparent 40%),
+                radial-gradient(circle at 50% 90%, rgba(255, 0, 170, 0.12), transparent 45%);
+        }
+
+        .font-hud {
+            font-family: 'Orbitron', sans-serif;
+        }
+
+        /* High-performance translucent panels WITHOUT backdrop-filter blur (prevents budget GPU freezes) */
+        .holo-panel {
+            background: linear-gradient(155deg, rgba(13, 20, 46, 0.94), rgba(7, 11, 28, 0.97));
+            border: 1px solid rgba(0, 243, 255, 0.28);
+            box-shadow: 0 4px 18px rgba(0, 0, 0, 0.55);
+        }
+
+        /* Optional Enhanced Glow Mode (toggled via LITE FX button) */
+        body.fx-high .holo-panel {
+            box-shadow: 0 0 22px rgba(0, 243, 255, 0.14), inset 0 0 18px rgba(139, 92, 246, 0.12);
+        }
+
+        .holo-gradient-border {
+            position: relative;
+        }
+        .holo-gradient-border::before {
+            content: "";
+            position: absolute;
+            inset: -1px;
+            border-radius: inherit;
+            padding: 1.5px;
+            background: linear-gradient(135deg, var(--neon-cyan), var(--neon-purple), var(--neon-magenta), var(--neon-gold));
+            -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+            -webkit-mask-composite: xor;
+            mask-composite: exclude;
+            pointer-events: none;
+        }
+
+        /* Boot Screen — GPU-composited opacity transition */
+        #boot-screen {
+            position: fixed;
+            inset: 0;
+            z-index: 50;
+            background: radial-gradient(circle at center, #0e1535 0%, #040611 100%);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            transition: opacity 0.45s ease-out;
+            will-change: opacity;
+        }
+
+        #boot-screen.fade-out {
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        /* Lightweight GPU-Composited Arc Reactor */
+        .reactor-stage {
+            position: relative;
+            width: 196px;
+            height: 196px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        @media (min-width: 640px) {
+            .reactor-stage {
+                width: 224px;
+                height: 224px;
+            }
+        }
+
+        .ring-layer {
+            position: absolute;
+            border-radius: 50%;
+            pointer-events: none;
+            will-change: transform;
+        }
+
+        .ring-outer {
+            inset: 0;
+            border: 2.5px dashed rgba(0, 243, 255, 0.65);
+            animation: spinCW 20s linear infinite;
+        }
+
+        .ring-spectrum {
+            inset: 12px;
+            border: 3px solid transparent;
+            border-top-color: var(--neon-cyan);
+            border-right-color: var(--neon-magenta);
+            border-bottom-color: var(--neon-gold);
+            border-left-color: var(--neon-purple);
+            animation: spinCCW 10s linear infinite;
+        }
+
+        .ring-inner {
+            inset: 26px;
+            border: 2px dotted rgba(251, 191, 36, 0.75);
+            animation: spinCW 7s linear infinite;
+        }
+
+        /* Pause decorative ring rotation when user enables LITE FX (static crisp look) or tab hidden */
+        body.fx-lite .ring-outer,
+        body.fx-lite .ring-inner {
+            animation-duration: 36s;
+        }
+
+        body[data-state="listening"] .ring-spectrum {
+            animation-duration: 2.5s;
+        }
+        body[data-state="thinking"] .ring-spectrum {
+            animation-duration: 1.6s;
+        }
+        body[data-state="speaking"] .ring-spectrum {
+            animation-duration: 3.2s;
+        }
+
+        .core-btn {
+            position: relative;
+            z-index: 10;
+            width: 96px;
+            height: 96px;
+            border-radius: 50%;
+            background: radial-gradient(circle at 35% 35%, #ffffff 0%, #00f3ff 36%, #8b5cf6 74%, #ff00aa 100%);
+            border: 2px solid rgba(255, 255, 255, 0.7);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: transform 0.2s ease, background 0.3s ease;
+            will-change: transform;
+        }
+
+        body.fx-high .core-btn {
+            box-shadow: 0 0 28px rgba(0, 243, 255, 0.65), 0 0 50px rgba(139, 92, 246, 0.45);
+        }
+
+        .core-btn:active {
+            transform: scale(0.94);
+        }
+
+        body[data-state="listening"] .core-btn {
+            background: radial-gradient(circle at 35% 35%, #ffffff 0%, #ff00aa 42%, #fbbf24 90%);
+        }
+        body[data-state="thinking"] .core-btn {
+            background: radial-gradient(circle at 35% 35%, #ffffff 0%, #8b5cf6 45%, #00f3ff 92%);
+        }
+        body[data-state="speaking"] .core-btn {
+            background: radial-gradient(circle at 35% 35%, #ffffff 0%, #10b981 42%, #00f3ff 90%);
+        }
+
+        @keyframes spinCW {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+        @keyframes spinCCW {
+            from { transform: rotate(360deg); }
+            to { transform: rotate(0deg); }
+        }
+
+        /* Clean Markdown Styling */
+        .markdown-body pre {
+            background: #030612;
+            border: 1px solid rgba(0, 243, 255, 0.3);
+            border-radius: 0.5rem;
+            padding: 0.65rem;
+            overflow-x: auto;
+            margin: 0.45rem 0;
+            font-size: 0.8rem;
+        }
+        .markdown-body code {
+            font-family: monospace;
+            color: #00f3ff;
+        }
+        .markdown-body p {
+            margin-bottom: 0.35rem;
+        }
+        .markdown-body p:last-child {
+            margin-bottom: 0;
+        }
+        .markdown-body ul, .markdown-body ol {
+            margin-left: 1.2rem;
+            list-style-type: disc;
+        }
+
+        /* Lightweight Scrollbar */
+        ::-webkit-scrollbar {
+            width: 5px;
+            height: 5px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(5, 8, 22, 0.5);
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #00f3ff;
+            border-radius: 8px;
+        }
+    </style>
+</head>
+<body data-state="idle" class="fx-lite min-h-screen flex flex-col justify-between selection:bg-cyan-400 selection:text-slate-950">
+
+    <!-- ===================================================================== -->
+    <!-- 1. ULTRA-FAST NEURAL NETWORK BOOT SCREEN (GUARANTEED NON-BLOCKING)    -->
+    <!-- ===================================================================== -->
+    <div id="boot-screen">
+        <canvas id="neural-canvas" class="absolute inset-0 w-full h-full"></canvas>
+
+        <div class="relative z-10 flex flex-col items-center text-center px-5 max-w-md pointer-events-none">
+            <div class="w-16 h-16 mb-4 rounded-full flex items-center justify-center border-2 border-cyan-400/70 bg-slate-950/90">
+                <i class="fa-solid fa-atom text-3xl text-cyan-300"></i>
+            </div>
+
+            <h1 class="font-hud text-3xl sm:text-4xl font-black tracking-widest text-transparent bg-clip-text bg-gradient-to-r from-cyan-300 via-fuchsia-400 to-amber-300">
+                J.A.R.V.I.S.
+            </h1>
+            <p class="font-hud text-[11px] sm:text-xs tracking-[0.22em] text-cyan-300/90 mt-1.5 uppercase">
+                Neural Core // Low-Latency Engine
+            </p>
+
+            <!-- Progress Bar -->
+            <div class="w-64 sm:w-80 bg-slate-900 border border-cyan-500/40 rounded-full h-2.5 mt-6 p-0.5 overflow-hidden">
+                <div id="boot-progress-bar" class="h-full rounded-full bg-gradient-to-r from-cyan-400 via-purple-500 to-pink-500 transition-all duration-100" style="width: 0%"></div>
+            </div>
+
+            <div class="flex items-center justify-between w-64 sm:w-80 mt-2 text-[11px] font-hud">
+                <span id="boot-status-text" class="text-fuchsia-300">SYNCING SYNAPSES...</span>
+                <span id="boot-percent" class="text-cyan-300 font-bold">0%</span>
+            </div>
+
+            <button id="skip-boot-btn" type="button" class="pointer-events-auto mt-6 px-4 py-1.5 text-xs font-hud tracking-wider text-cyan-200 hover:text-white border border-cyan-400/50 rounded-full bg-slate-950/90 active:scale-95 transition">
+                SKIP BOOT <i class="fa-solid fa-forward ml-1"></i>
+            </button>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- 2. TOP HOLOGRAPHIC HEADER                                             -->
+    <!-- ===================================================================== -->
+    <header class="w-full px-3 py-2.5 sm:px-6 border-b border-cyan-500/25 bg-[#060a1c] sticky top-0 z-30">
+        <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
+            <!-- Brand -->
+            <div class="flex items-center gap-2.5">
+                <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-cyan-400 via-purple-500 to-pink-500 p-[2px]">
+                    <div class="w-full h-full bg-slate-950 rounded-[10px] flex items-center justify-center">
+                        <i class="fa-solid fa-microchip text-cyan-400 text-base"></i>
+                    </div>
+                </div>
+                <div>
+                    <div class="flex items-center gap-1.5">
+                        <span class="font-hud font-bold text-base sm:text-lg tracking-wider bg-gradient-to-r from-cyan-300 via-fuchsia-400 to-amber-300 bg-clip-text text-transparent">
+                            J.A.R.V.I.S.
+                        </span>
+                        <span class="text-[9px] font-hud px-1.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-400/30">
+                            TURBO
+                        </span>
+                    </div>
+                    <p class="text-[10px] text-slate-400 hidden sm:block">Low-RAM Optimized Neural OS</p>
+                </div>
+            </div>
+
+            <!-- Live System Status & Clickable Queue Reset Pill -->
+            <button id="status-pill-btn" type="button" title="Tap to reset stuck queue if needed" class="flex items-center gap-2 px-3 py-1 rounded-full holo-panel text-[11px] font-hud tracking-wider active:scale-95 transition">
+                <span id="status-dot" class="w-2 h-2 rounded-full bg-cyan-400"></span>
+                <span id="status-label" class="text-cyan-300">ONLINE</span>
+                <span id="queue-badge" class="hidden ml-1 px-1.5 py-0.2 rounded-full bg-fuchsia-500/25 border border-fuchsia-400/50 text-fuchsia-200 text-[10px]">Q:0</span>
+            </button>
+
+            <!-- Action Controls -->
+            <div class="flex items-center gap-1.5 sm:gap-2">
+                <!-- LITE FX / GLOW Toggle -->
+                <button id="fx-toggle-btn" type="button" title="Toggle Low-End Performance vs Extra Glow" class="px-2.5 py-2 rounded-xl holo-panel text-amber-300 hover:text-white text-[11px] font-hud flex items-center gap-1 active:scale-95 transition">
+                    <i class="fa-solid fa-bolt"></i>
+                    <span id="fx-label">LITE FX</span>
+                </button>
+
+                <!-- Voice Output Toggle -->
+                <button id="tts-toggle-btn" type="button" title="Toggle Voice Synthesis" class="p-2 sm:px-2.5 rounded-xl holo-panel text-cyan-300 hover:text-white text-[11px] font-hud flex items-center gap-1 active:scale-95 transition">
+                    <i id="tts-icon" class="fa-solid fa-volume-high text-emerald-400"></i>
+                    <span id="tts-label" class="hidden md:inline">VOICE</span>
+                </button>
+
+                <!-- Clear Chat -->
+                <button id="clear-chat-btn" type="button" title="Clear Memory & Queue" class="p-2 rounded-xl holo-panel text-slate-300 hover:text-pink-400 text-xs active:scale-95 transition">
+                    <i class="fa-solid fa-trash-can"></i>
+                </button>
+
+                <!-- API Key Button -->
+                <button id="open-settings-btn" type="button" class="px-3 py-2 rounded-xl bg-gradient-to-r from-cyan-500/25 via-purple-500/25 to-pink-500/25 border border-fuchsia-400/60 text-white font-hud text-[11px] tracking-wider flex items-center gap-1.5 active:scale-95 transition">
+                    <i class="fa-solid fa-key text-amber-400"></i>
+                    <span id="api-badge-text">API KEY</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- ===================================================================== -->
+    <!-- 3. MAIN WORKSPACE: ARC REACTOR CORE + NEURAL CHAT TERMINAL            -->
+    <!-- ===================================================================== -->
+    <main class="flex-1 w-full max-w-7xl mx-auto p-3 sm:p-5 grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 items-stretch">
+
+        <!-- LEFT COLUMN: Arc Reactor & Compact Canvas Visualizer -->
+        <section class="lg:col-span-5 flex flex-col justify-between holo-panel holo-gradient-border rounded-3xl p-4 sm:p-5 relative overflow-hidden">
+            <!-- Telemetry Bar -->
+            <div class="flex items-center justify-between text-[11px] font-hud text-slate-400">
+                <div><span class="text-cyan-400">MEM:</span> OPTIMAL</div>
+                <div class="truncate max-w-[190px] sm:max-w-none">
+                    <span class="text-fuchsia-400">MODEL:</span> <span id="active-model-label" class="text-slate-200">GEMINI-3.5-FLASH-LITE</span>
+                </div>
+            </div>
+
+            <!-- Interactive Arc Reactor + 140x140 Visualizer Canvas -->
+            <div class="my-4 sm:my-6 flex flex-col items-center justify-center">
+                <div class="reactor-stage" title="Tap Core to Speak">
+                    <div class="ring-layer ring-outer"></div>
+                    <div class="ring-layer ring-spectrum"></div>
+                    <div class="ring-layer ring-inner"></div>
+                    <!-- Compact 140x140 Canvas Visualizer behind core button -->
+                    <canvas id="reactor-canvas" width="140" height="140" class="absolute pointer-events-none z-[5]"></canvas>
+
+                    <button id="reactor-mic-btn" type="button" class="core-btn" aria-label="Activate Voice Listening">
+                        <i id="core-icon" class="fa-solid fa-microphone text-slate-950 text-2xl sm:text-3xl"></i>
+                    </button>
+                </div>
+
+                <p id="reactor-hint" class="mt-3 text-[11px] font-hud tracking-widest text-center text-cyan-300/90 uppercase">
+                    TAP CORE OR MIC TO SPEAK
+                </p>
+            </div>
+
+            <!-- Quick Neural Prompts -->
+            <div class="space-y-1.5">
+                <p class="text-[10px] font-hud text-slate-400 tracking-wider uppercase">Quick Neural Protocols:</p>
+                <div class="flex flex-wrap gap-1.5">
+                    <button type="button" class="quick-prompt px-2.5 py-1.5 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/35 text-xs text-cyan-200 transition text-left">
+                        ⚡ System diagnostics
+                    </button>
+                    <button type="button" class="quick-prompt px-2.5 py-1.5 rounded-xl bg-fuchsia-500/15 hover:bg-fuchsia-500/25 border border-fuchsia-400/35 text-xs text-fuchsia-200 transition text-left">
+                        🌌 Quantum physics in 3 lines
+                    </button>
+                    <button type="button" class="quick-prompt px-2.5 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/35 text-xs text-amber-200 transition text-left">
+                        💻 Python prime checker
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- RIGHT COLUMN: Neural Dialogue Terminal -->
+        <section class="lg:col-span-7 flex flex-col holo-panel rounded-3xl overflow-hidden h-[64vh] sm:h-[70vh] lg:h-[76vh]">
+            <!-- Terminal Header -->
+            <div class="px-4 py-2.5 border-b border-cyan-500/20 bg-slate-950/80 flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                    <span class="w-2 h-2 rounded-full bg-rose-500"></span>
+                    <span class="w-2 h-2 rounded-full bg-amber-400"></span>
+                    <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+                    <span class="ml-1.5 font-hud text-[11px] tracking-widest text-cyan-300">NEURAL STREAM</span>
+                </div>
+                <span id="clock-display" class="font-hud text-[11px] text-slate-400">00:00:00</span>
+            </div>
+
+            <!-- Messages Scroll Log (Capped at 30 DOM nodes for low RAM) -->
+            <div id="chat-messages" class="flex-1 overflow-y-auto p-3.5 sm:p-5 space-y-3.5">
+                <div class="flex items-start gap-2.5">
+                    <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-cyan-400 to-purple-600 flex items-center justify-center shrink-0">
+                        <i class="fa-solid fa-robot text-slate-950 text-xs"></i>
+                    </div>
+                    <div class="bg-slate-900/95 border border-cyan-500/30 rounded-2xl rounded-tl-none p-3 max-w-[88%] text-sm leading-relaxed">
+                        <div class="font-hud text-[10px] text-cyan-400 mb-1 tracking-wider">J.A.R.V.I.S. // TURBO ENGINE READY</div>
+                        <p class="text-slate-200">
+                            Neural core calibrated for maximum speed on mobile and low-RAM devices.
+                        </p>
+                        <p class="text-slate-300 mt-1">
+                            Tap <span class="text-amber-300 font-semibold">API KEY</span> at the top right and paste your Google Gemini key (<code class="text-cyan-300">AQ.</code> or <code class="text-cyan-300">AIza</code>) to begin.
+                        </p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Non-blocking Inline Banner -->
+            <div id="status-banner" class="hidden mx-3 mb-2 px-3.5 py-2 rounded-xl bg-amber-500/15 border border-amber-400/40 text-amber-200 text-xs flex items-center justify-between">
+                <span id="status-banner-text">Notice</span>
+                <button type="button" id="close-banner-btn" class="text-amber-300 hover:text-white ml-2 p-1">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <!-- Input Bar -->
+            <form id="chat-form" class="p-2.5 sm:p-3.5 bg-slate-950/90 border-t border-cyan-500/20 flex items-center gap-2">
+                <button type="button" id="mic-btn" title="Voice Input" class="p-3 rounded-2xl bg-gradient-to-tr from-fuchsia-600/30 to-cyan-500/30 border border-fuchsia-400/45 text-cyan-300 hover:text-white active:scale-95 transition shrink-0">
+                    <i id="mic-btn-icon" class="fa-solid fa-microphone text-sm"></i>
+                </button>
+
+                <input
+                    type="text"
+                    id="user-input"
+                    placeholder="Ask JARVIS anything..."
+                    autocomplete="off"
+                    class="flex-1 min-w-0 bg-slate-900 border border-cyan-500/35 focus:border-cyan-400 focus:outline-none rounded-2xl px-3.5 py-2.5 text-sm text-white placeholder-slate-400"
+                />
+
+                <button type="submit" id="send-btn" class="px-4 py-2.5 rounded-2xl bg-gradient-to-r from-cyan-500 via-purple-600 to-pink-500 text-white font-hud text-xs font-bold tracking-wider active:scale-95 transition shrink-0 flex items-center gap-1.5">
+                    <span class="hidden sm:inline">SEND</span>
+                    <i class="fa-solid fa-paper-plane"></i>
+                </button>
+            </form>
+        </section>
+    </main>
+
+    <!-- ===================================================================== -->
+    <!-- 4. API KEY & MODEL SETTINGS MODAL                                     -->
+    <!-- ===================================================================== -->
+    <div id="settings-modal" class="fixed inset-0 z-40 hidden bg-slate-950/90 flex items-center justify-center p-4">
+        <div class="holo-panel holo-gradient-border rounded-3xl max-w-md w-full p-5 sm:p-6 relative">
+            <div class="flex items-center justify-between mb-3">
+                <div class="flex items-center gap-2">
+                    <i class="fa-solid fa-key text-amber-400 text-lg"></i>
+                    <h2 class="font-hud text-base sm:text-lg font-bold text-transparent bg-clip-text bg-gradient-to-r from-cyan-300 to-fuchsia-400">
+                        GEMINI NEURAL LINK
+                    </h2>
+                </div>
+                <button id="close-settings-btn" type="button" class="w-8 h-8 rounded-full bg-slate-800 text-slate-300 hover:text-white flex items-center justify-center">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <div class="bg-slate-950 border border-cyan-500/25 rounded-2xl p-3 mb-4 text-xs space-y-1 text-slate-300">
+                <div class="font-hud text-cyan-400 text-[10px] uppercase tracking-wider">Quick Setup:</div>
+                <p>1. Open <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener noreferrer" class="text-fuchsia-400 underline">Google AI Studio</a> and tap <strong>Create API key</strong>.</p>
+                <p>2. Paste your key below (supports both <code class="text-amber-300">AQ.</code> and <code class="text-amber-300">AIza</code> keys).</p>
+            </div>
+
+            <div class="space-y-3.5">
+                <div>
+                    <label class="block font-hud text-[11px] text-cyan-300 mb-1">GEMINI API KEY (AQ. OR AIza)</label>
+                    <div class="relative">
+                        <input
+                            type="password"
+                            id="api-key-input"
+                            placeholder="AQ.... or AIzaSy..."
+                            class="w-full bg-slate-900 border border-cyan-500/40 focus:border-fuchsia-400 focus:outline-none rounded-xl px-3.5 py-2.5 pr-10 text-sm text-white"
+                        />
+                        <button type="button" id="toggle-key-visibility" class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-cyan-300 p-1">
+                            <i class="fa-solid fa-eye"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block font-hud text-[11px] text-cyan-300 mb-1">ACTIVE GEMINI MODEL</label>
+                    <select id="model-select" class="w-full bg-slate-900 border border-cyan-500/40 focus:border-fuchsia-400 focus:outline-none rounded-xl px-3.5 py-2.5 text-sm text-white">
+                        <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (Fastest Default)</option>
+                        <option value="gemini-3.8-flash">gemini-3.8-flash (Balanced Intelligence)</option>
+                        <option value="gemini-4-neon">gemini-4-neon (Ultra-Compact Mobile)</option>
+                        <option value="gemini-3-flash-preview">gemini-3-flash-preview (Fallback)</option>
+                    </select>
+                </div>
+
+                <div class="flex items-center justify-between pt-2 gap-2">
+                    <button type="button" id="remove-key-btn" class="px-3.5 py-2 rounded-xl border border-rose-500/45 text-rose-300 hover:bg-rose-500/15 text-xs font-hud transition">
+                        CLEAR KEY
+                    </button>
+                    <button type="button" id="save-settings-btn" class="px-5 py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 via-purple-600 to-pink-500 text-white font-hud text-xs font-bold tracking-wider active:scale-95 transition">
+                        SAVE & LINK
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- 5. LOW-END OPTIMIZED JAVASCRIPT ENGINE                                -->
+    <!-- ===================================================================== -->
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            // --- Safe Storage Helpers (Never crashes in restricted WebViews) ---
+            function safeGetStorage(key, fallback = '') {
+                try {
+                    return localStorage.getItem(key) ?? fallback;
+                } catch (e) {
+                    return fallback;
+                }
+            }
+            function safeSetStorage(key, value) {
+                try {
+                    localStorage.setItem(key, value);
+                } catch (e) { /* Ignore quota/security errors */ }
+            }
+            function safeRemoveStorage(key) {
+                try {
+                    localStorage.removeItem(key);
+                } catch (e) { /* Ignore */ }
+            }
+
+            // --- DOM References ---
+            const bootScreen = document.getElementById('boot-screen');
+            const neuralCanvas = document.getElementById('neural-canvas');
+            const neuralCtx = neuralCanvas.getContext('2d', { alpha: false });
+            const bootProgressBar = document.getElementById('boot-progress-bar');
+            const bootStatusText = document.getElementById('boot-status-text');
+            const bootPercent = document.getElementById('boot-percent');
+            const skipBootBtn = document.getElementById('skip-boot-btn');
+
+            const statusPillBtn = document.getElementById('status-pill-btn');
+            const statusDot = document.getElementById('status-dot');
+            const statusLabel = document.getElementById('status-label');
+            const queueBadge = document.getElementById('queue-badge');
+            const reactorHint = document.getElementById('reactor-hint');
+            const coreIcon = document.getElementById('core-icon');
+            const reactorCanvas = document.getElementById('reactor-canvas');
+            const reactorCtx = reactorCanvas.getContext('2d');
+
+            const fxToggleBtn = document.getElementById('fx-toggle-btn');
+            const fxLabel = document.getElementById('fx-label');
+            const ttsToggleBtn = document.getElementById('tts-toggle-btn');
+            const ttsIcon = document.getElementById('tts-icon');
+            const ttsLabel = document.getElementById('tts-label');
+            const clearChatBtn = document.getElementById('clear-chat-btn');
+            const openSettingsBtn = document.getElementById('open-settings-btn');
+            const apiBadgeText = document.getElementById('api-badge-text');
+            const activeModelLabel = document.getElementById('active-model-label');
+
+            const settingsModal = document.getElementById('settings-modal');
+            const closeSettingsBtn = document.getElementById('close-settings-btn');
+            const apiKeyInput = document.getElementById('api-key-input');
+            const toggleKeyVisibility = document.getElementById('toggle-key-visibility');
+            const modelSelect = document.getElementById('model-select');
+            const saveSettingsBtn = document.getElementById('save-settings-btn');
+            const removeKeyBtn = document.getElementById('remove-key-btn');
+
+            const chatMessages = document.getElementById('chat-messages');
+            const chatForm = document.getElementById('chat-form');
+            const userInput = document.getElementById('user-input');
+            const micBtn = document.getElementById('mic-btn');
+            const micBtnIcon = document.getElementById('mic-btn-icon');
+            const reactorMicBtn = document.getElementById('reactor-mic-btn');
+            const statusBanner = document.getElementById('status-banner');
+            const statusBannerText = document.getElementById('status-banner-text');
+            const closeBannerBtn = document.getElementById('close-banner-btn');
+            const clockDisplay = document.getElementById('clock-display');
+
+            // --- Application State ---
+            const ALLOWED_MODELS = [
+                'gemini-3.5-flash-lite',
+                'gemini-3.8-flash',
+                'gemini-4-neon',
+                'gemini-3-flash-preview'
+            ];
+            let apiKey = safeGetStorage('jarvis_gemini_api_key', '').trim();
+            let storedModel = safeGetStorage('jarvis_gemini_model', 'gemini-3.5-flash-lite');
+            let selectedModel = ALLOWED_MODELS.includes(storedModel) ? storedModel : 'gemini-3.5-flash-lite';
+
+            let liteFxMode = safeGetStorage('jarvis_lite_fx', 'true') !== 'false';
+            let ttsEnabled = true;
+            let currentState = 'idle'; // 'idle' | 'listening' | 'thinking' | 'speaking'
+            let conversationHistory = [];
+            let requestQueue = [];
+            let isProcessingQueue = false;
+            let activeAbortController = null;
+
+            const MAX_DOM_MESSAGES = 30;
+            const MAX_HISTORY_TURNS = 12;
+
+            // --- Apply FX Mode ---
+            function applyFxMode() {
+                if (liteFxMode) {
+                    document.body.classList.add('fx-lite');
+                    document.body.classList.remove('fx-high');
+                    fxLabel.textContent = 'LITE FX';
+                } else {
+                    document.body.classList.remove('fx-lite');
+                    document.body.classList.add('fx-high');
+                    fxLabel.textContent = 'GLOW FX';
+                }
+            }
+            applyFxMode();
+
+            fxToggleBtn.addEventListener('click', () => {
+                liteFxMode = !liteFxMode;
+                safeSetStorage('jarvis_lite_fx', String(liteFxMode));
+                applyFxMode();
+                showBanner(liteFxMode ? 'LITE FX active: Maximum battery & frame rate on budget GPUs.' : 'GLOW FX active: Enhanced holographic neon shadows.');
+            });
+
+            // --- Clock (Updates once per second, pauses when hidden) ---
+            function updateClock() {
+                if (document.hidden) return;
+                const now = new Date();
+                clockDisplay.textContent = now.toTimeString().split(' ')[0];
+            }
+            setInterval(updateClock, 1000);
+            updateClock();
+
+            // --- Banner Helper ---
+            function showBanner(msg) {
+                statusBannerText.textContent = msg;
+                statusBanner.classList.remove('hidden');
+            }
+            closeBannerBtn.addEventListener('click', () => statusBanner.classList.add('hidden'));
+
+            // =====================================================================
+            // 1. ULTRA-LIGHTWEIGHT NEURAL NETWORK BOOT ANIMATION (24 NODES, 30 FPS)
+            // =====================================================================
+            let bootFinished = false;
+            let bootAnimFrame = null;
+            let bootInterval = null;
+            let bootFailsafeTimer = null;
+
+            function finishBootSequence() {
+                if (bootFinished) return;
+                bootFinished = true;
+                if (bootAnimFrame) cancelAnimationFrame(bootAnimFrame);
+                if (bootInterval) clearInterval(bootInterval);
+                if (bootFailsafeTimer) clearTimeout(bootFailsafeTimer);
+
+                bootProgressBar.style.width = '100%';
+                bootPercent.textContent = '100%';
+                bootStatusText.textContent = 'NEURAL CORE ONLINE';
+                bootScreen.classList.add('fade-out');
+
+                setTimeout(() => {
+                    bootScreen.style.display = 'none';
+                }, 480);
+            }
+
+            skipBootBtn.addEventListener('click', finishBootSequence);
+
+            // Guaranteed 2.6-second auto-dismiss failsafe so boot can NEVER get stuck
+            bootFailsafeTimer = setTimeout(finishBootSequence, 2600);
+
+            (function initNeuralBootCanvas() {
+                // Cap DPR to 1 so budget phones don't render 9x pixels
+                const w = window.innerWidth;
+                const h = window.innerHeight;
+                neuralCanvas.width = w;
+                neuralCanvas.height = h;
+
+                const NODE_COUNT = 24;
+                const MAX_DIST = Math.min(130, w * 0.32);
+                const MAX_DIST_SQ = MAX_DIST * MAX_DIST;
+                const palette = ['#00f3ff', '#ff00aa', '#8b5cf6', '#fbbf24', '#10b981'];
+
+                const nodes = Array.from({ length: NODE_COUNT }, (_, i) => ({
+                    x: Math.random() * w,
+                    y: Math.random() * h,
+                    vx: (Math.random() - 0.5) * 1.4,
+                    vy: (Math.random() - 0.5) * 1.4,
+                    color: palette[i % palette.length]
+                }));
+
+                let lastFrame = 0;
+                const FPS_INTERVAL = 1000 / 30; // 30 FPS cap
+
+                function renderBootFrame(timestamp) {
+                    if (bootFinished) return;
+                    bootAnimFrame = requestAnimationFrame(renderBootFrame);
+
+                    if (document.hidden || timestamp - lastFrame < FPS_INTERVAL) return;
+                    lastFrame = timestamp;
+
+                    neuralCtx.fillStyle = '#050816';
+                    neuralCtx.fillRect(0, 0, w, h);
+
+                    // Update & draw connections (no shadowBlur!)
+                    neuralCtx.lineWidth = 1;
+                    for (let i = 0; i < NODE_COUNT; i++) {
+                        const a = nodes[i];
+                        a.x += a.vx;
+                        a.y += a.vy;
+                        if (a.x < 0 || a.x > w) a.vx *= -1;
+                        if (a.y < 0 || a.y > h) a.vy *= -1;
+
+                        for (let j = i + 1; j < NODE_COUNT; j++) {
+                            const b = nodes[j];
+                            const dx = a.x - b.x;
+                            const dy = a.y - b.y;
+                            const distSq = dx * dx + dy * dy;
+                            if (distSq < MAX_DIST_SQ) {
+                                const alpha = (1 - distSq / MAX_DIST_SQ) * 0.45;
+                                neuralCtx.strokeStyle = `rgba(0, 243, 255, ${alpha.toFixed(2)})`;
+                                neuralCtx.beginPath();
+                                neuralCtx.moveTo(a.x, a.y);
+                                neuralCtx.lineTo(b.x, b.y);
+                                neuralCtx.stroke();
+                            }
+                        }
+
+                        neuralCtx.fillStyle = a.color;
+                        neuralCtx.beginPath();
+                        neuralCtx.arc(a.x, a.y, 2.5, 0, Math.PI * 2);
+                        neuralCtx.fill();
+                    }
+                }
+                bootAnimFrame = requestAnimationFrame(renderBootFrame);
+
+                // Smooth progress bar over ~1.8 seconds
+                let progress = 0;
+                const stages = [
+                    'SYNCING SYNAPSES...',
+                    'LOADING HOLOGRAPHIC HUD...',
+                    'CALIBRATING AUDIO MATRIX...',
+                    'READY FOR DIRECTIVES'
+                ];
+                bootInterval = setInterval(() => {
+                    progress += 14;
+                    if (progress >= 100) {
+                        progress = 100;
+                        bootProgressBar.style.width = '100%';
+                        bootPercent.textContent = '100%';
+                        bootStatusText.textContent = stages[3];
+                        setTimeout(finishBootSequence, 250);
+                        clearInterval(bootInterval);
+                        return;
+                    }
+                    bootProgressBar.style.width = `${progress}%`;
+                    bootPercent.textContent = `${progress}%`;
+                    const stageIdx = Math.min(2, Math.floor(progress / 34));
+                    bootStatusText.textContent = stages[stageIdx];
+                }, 220);
+            })();
+
+            // =====================================================================
+            // 2. COMPACT 140x140 REACTOR VISUALIZER (ACTIVE ONLY WHEN NEEDED)
+            // =====================================================================
+            let reactorAnimFrame = null;
+            let reactorLastTime = 0;
+            let wavePhase = 0;
+
+            function drawReactorVisualizer(timestamp) {
+                reactorAnimFrame = requestAnimationFrame(drawReactorVisualizer);
+
+                // Pause completely when tab hidden, modal open, or idle in LITE FX mode
+                if (document.hidden || !settingsModal.classList.contains('hidden')) return;
+                if (currentState === 'idle' && liteFxMode) return;
+
+                const targetFps = currentState === 'idle' ? 15 : 30;
+                if (timestamp - reactorLastTime < 1000 / targetFps) return;
+                reactorLastTime = timestamp;
+
+                reactorCtx.clearRect(0, 0, 140, 140);
+                const cx = 70;
+                const cy = 70;
+                const baseRadius = 52;
+                const bars = 24;
+                wavePhase += currentState === 'idle' ? 0.08 : 0.28;
+
+                let strokeColor = '#00f3ff';
+                if (currentState === 'listening') strokeColor = '#ff00aa';
+                else if (currentState === 'thinking') strokeColor = '#8b5cf6';
+                else if (currentState === 'speaking') strokeColor = '#10b981';
+
+                reactorCtx.strokeStyle = strokeColor;
+                reactorCtx.lineWidth = 2;
+
+                for (let i = 0; i < bars; i++) {
+                    const angle = (i / bars) * Math.PI * 2;
+                    const amp = currentState === 'idle'
+                        ? 2 + Math.sin(wavePhase + i * 0.5) * 1.5
+                        : 4 + Math.abs(Math.sin(wavePhase + i * 0.7)) * 11;
+
+                    const x1 = cx + Math.cos(angle) * baseRadius;
+                    const y1 = cy + Math.sin(angle) * baseRadius;
+                    const x2 = cx + Math.cos(angle) * (baseRadius + amp);
+                    const y2 = cy + Math.sin(angle) * (baseRadius + amp);
+
+                    reactorCtx.beginPath();
+                    reactorCtx.moveTo(x1, y1);
+                    reactorCtx.lineTo(x2, y2);
+                    reactorCtx.stroke();
+                }
+            }
+            reactorAnimFrame = requestAnimationFrame(drawReactorVisualizer);
+
+            // =====================================================================
+            // 3. SYSTEM STATE & QUEUE BADGE MANAGEMENT
+            // =====================================================================
+            function setSystemState(newState) {
+                currentState = newState;
+                document.body.setAttribute('data-state', newState);
+
+                if (newState === 'idle') {
+                    statusDot.className = 'w-2 h-2 rounded-full bg-cyan-400';
+                    statusLabel.textContent = 'ONLINE';
+                    statusLabel.className = 'text-cyan-300';
+                    reactorHint.textContent = 'TAP CORE OR MIC TO SPEAK';
+                    coreIcon.className = 'fa-solid fa-microphone text-slate-950 text-2xl sm:text-3xl';
+                    reactorCtx.clearRect(0, 0, 140, 140);
+                } else if (newState === 'listening') {
+                    statusDot.className = 'w-2 h-2 rounded-full bg-fuchsia-400';
+                    statusLabel.textContent = 'LISTENING';
+                    statusLabel.className = 'text-fuchsia-300';
+                    reactorHint.textContent = 'LISTENING TO VOICE...';
+                    coreIcon.className = 'fa-solid fa-waveform-lines text-slate-950 text-2xl sm:text-3xl';
+                } else if (newState === 'thinking') {
+                    statusDot.className = 'w-2 h-2 rounded-full bg-purple-400';
+                    statusLabel.textContent = 'PROCESSING';
+                    statusLabel.className = 'text-purple-300';
+                    reactorHint.textContent = 'SYNTHESIZING RESPONSE...';
+                    coreIcon.className = 'fa-solid fa-brain text-slate-950 text-2xl sm:text-3xl';
+                } else if (newState === 'speaking') {
+                    statusDot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+                    statusLabel.textContent = 'SPEAKING';
+                    statusLabel.className = 'text-emerald-300';
+                    reactorHint.textContent = 'TAP CORE TO INTERRUPT';
+                    coreIcon.className = 'fa-solid fa-volume-high text-slate-950 text-2xl sm:text-3xl';
+                }
+            }
+
+            function updateQueueBadge() {
+                if (requestQueue.length > 0 || isProcessingQueue) {
+                    const total = requestQueue.length + (isProcessingQueue ? 1 : 0);
+                    queueBadge.textContent = `Q:${total}`;
+                    queueBadge.classList.remove('hidden');
+                } else {
+                    queueBadge.classList.add('hidden');
+                }
+            }
+
+            // Emergency Queue Reset if user taps top status pill while busy
+            statusPillBtn.addEventListener('click', () => {
+                if (isProcessingQueue || requestQueue.length > 0) {
+                    if (activeAbortController) {
+                        try { activeAbortController.abort(); } catch (e) {}
+                    }
+                    requestQueue = [];
+                    isProcessingQueue = false;
+                    updateQueueBadge();
+                    setSystemState('idle');
+                    showBanner('Neural queue manually reset and ready.');
+                } else {
+                    showBanner('All JARVIS subsystems nominal.');
+                }
+            });
+
+            // =====================================================================
+            // 4. API KEY & SETTINGS MODAL MANAGEMENT
+            // =====================================================================
+            function updateApiKeyUI() {
+                apiKeyInput.value = apiKey;
+                modelSelect.value = selectedModel;
+                activeModelLabel.textContent = selectedModel.toUpperCase();
+
+                if (apiKey.length > 0) {
+                    apiBadgeText.textContent = 'LINKED';
+                    openSettingsBtn.classList.remove('border-fuchsia-400/60');
+                    openSettingsBtn.classList.add('border-emerald-400/70');
+                } else {
+                    apiBadgeText.textContent = 'API KEY';
+                    openSettingsBtn.classList.add('border-fuchsia-400/60');
+                    openSettingsBtn.classList.remove('border-emerald-400/70');
+                }
+            }
+            updateApiKeyUI();
+
+            openSettingsBtn.addEventListener('click', () => {
+                apiKeyInput.value = apiKey;
+                settingsModal.classList.remove('hidden');
+            });
+            closeSettingsBtn.addEventListener('click', () => settingsModal.classList.add('hidden'));
+
+            toggleKeyVisibility.addEventListener('click', () => {
+                const isPwd = apiKeyInput.type === 'password';
+                apiKeyInput.type = isPwd ? 'text' : 'password';
+                toggleKeyVisibility.innerHTML = isPwd
+                    ? '<i class="fa-solid fa-eye-slash"></i>'
+                    : '<i class="fa-solid fa-eye"></i>';
+            });
+
+            saveSettingsBtn.addEventListener('click', () => {
+                apiKey = apiKeyInput.value.trim();
+                selectedModel = ALLOWED_MODELS.includes(modelSelect.value)
+                    ? modelSelect.value
+                    : 'gemini-3.5-flash-lite';
+
+                if (apiKey) {
+                    safeSetStorage('jarvis_gemini_api_key', apiKey);
+                } else {
+                    safeRemoveStorage('jarvis_gemini_api_key');
+                }
+                safeSetStorage('jarvis_gemini_model', selectedModel);
+                updateApiKeyUI();
+                settingsModal.classList.add('hidden');
+                showBanner(apiKey ? 'Gemini Neural Link saved and active.' : 'API key cleared.');
+            });
+
+            removeKeyBtn.addEventListener('click', () => {
+                apiKey = '';
+                apiKeyInput.value = '';
+                safeRemoveStorage('jarvis_gemini_api_key');
+                updateApiKeyUI();
+                showBanner('Gemini API key removed.');
+            });
+
+            // =====================================================================
+            // 5. CHAT RENDERING (CAPPED AT 30 DOM NODES FOR LOW RAM)
+            // =====================================================================
+            function escapeHTML(str) {
+                return str.replace(/[&<>'"]/g, tag => ({
+                    '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;'
+                }[tag]));
+            }
+
+            function appendMessage(sender, text, isMarkdown = false) {
+                const wrapper = document.createElement('div');
+                const isUser = sender === 'user';
+                wrapper.className = isUser ? 'flex items-start justify-end gap-2.5' : 'flex items-start gap-2.5';
+
+                let formattedContent = '';
+                if (isMarkdown && typeof marked !== 'undefined') {
+                    try {
+                        formattedContent = `<div class="markdown-body text-slate-200">${marked.parse(text)}</div>`;
+                    } catch (e) {
+                        formattedContent = `<p class="text-slate-200 whitespace-pre-wrap">${escapeHTML(text)}</p>`;
+                    }
+                } else {
+                    formattedContent = `<p class="text-slate-100 whitespace-pre-wrap">${escapeHTML(text)}</p>`;
+                }
+
+                if (isUser) {
+                    wrapper.innerHTML = `
+                        <div class="bg-gradient-to-br from-cyan-600/30 to-purple-700/30 border border-cyan-400/40 rounded-2xl rounded-tr-none p-3 max-w-[85%] text-sm leading-relaxed">
+                            <div class="font-hud text-[10px] text-fuchsia-300 mb-0.5 text-right tracking-wider">COMMANDER</div>
+                            ${formattedContent}
+                        </div>
+                    `;
+                } else {
+                    wrapper.innerHTML = `
+                        <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-cyan-400 to-purple-600 flex items-center justify-center shrink-0">
+                            <i class="fa-solid fa-robot text-slate-950 text-xs"></i>
+                        </div>
+                        <div class="bg-slate-900/95 border border-cyan-500/30 rounded-2xl rounded-tl-none p-3 max-w-[88%] text-sm leading-relaxed">
+                            <div class="font-hud text-[10px] text-cyan-400 mb-1 tracking-wider">J.A.R.V.I.S.</div>
+                            ${formattedContent}
+                        </div>
+                    `;
+                }
+
+                chatMessages.appendChild(wrapper);
+
+                // Keep DOM lightweight on low-RAM phones
+                while (chatMessages.children.length > MAX_DOM_MESSAGES) {
+                    chatMessages.removeChild(chatMessages.firstElementChild);
+                }
+
+                chatMessages.scrollTop = chatMessages.scrollHeight;
+            }
+
+            // =====================================================================
+            // 6. GEMINI API CLIENT WITH 15s TIMEOUT & AQ./AIza HEADER AUTH
+            // =====================================================================
+            async function fetchWithTimeout(url, options, timeoutMs = 15000) {
+                const controller = new AbortController();
+                activeAbortController = controller;
+                const timer = setTimeout(() => controller.abort(), timeoutMs);
+                try {
+                    const response = await fetch(url, {
+                        ...options,
+                        signal: controller.signal
+                    });
+                    return response;
+                } finally {
+                    clearTimeout(timer);
+                    if (activeAbortController === controller) {
+                        activeAbortController = null;
+                    }
+                }
+            }
+
+            async function callGeminiWithFallback(cleanKey, historyPayload) {
+                const modelsToTry = [
+                    selectedModel,
+                    ...ALLOWED_MODELS.filter(m => m !== selectedModel)
+                ];
+
+                let lastError = null;
+
+                for (const modelName of modelsToTry) {
+                    try {
+                        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}:generateContent`;
+
+                        const response = await fetchWithTimeout(endpoint, {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'x-goog-api-key': cleanKey
+                            },
+                            body: JSON.stringify({
+                                systemInstruction: {
+                                    parts: [{
+                                        text: "You are J.A.R.V.I.S., a loyal, witty, highly intelligent personal AI assistant. Address the user respectfully. Provide clear, accurate, concise answers to anything asked."
+                                    }]
+                                },
+                                contents: historyPayload
+                            })
+                        }, 15000);
+
+                        const data = await response.json();
+
+                        if (!response.ok) {
+                            const errMsg = data?.error?.message || `HTTP Error ${response.status}`;
+                            const err = new Error(errMsg);
+                            err.status = response.status;
+                            throw err;
+                        }
+
+                        activeModelLabel.textContent = modelName === selectedModel
+                            ? selectedModel.toUpperCase()
+                            : `${modelName.toUpperCase()} (AUTO)`;
+
+                        return data?.candidates?.[0]?.content?.parts?.[0]?.text
+                            || 'Neural response received, but content payload was empty.';
+                    } catch (err) {
+                        if (err.name === 'AbortError') {
+                            lastError = new Error('Network request timed out after 15 seconds. Check mobile connection.');
+                            break; // Don't loop 4x if user manually aborted or connection stalled
+                        }
+                        lastError = err;
+                        // Stop immediately if API key itself is invalid/unauthorized
+                        if (err.status === 401 || err.status === 403 || (err.status === 400 && /api[_ ]?key|credential|auth/i.test(err.message))) {
+                            throw err;
+                        }
+                    }
+                }
+
+                throw lastError || new Error('Unable to reach Gemini neural endpoints.');
+            }
+
+            // =====================================================================
+            // 7. FIFO REQUEST QUEUE (CRASH-PROOF WITH TRY...FINALLY)
+            // =====================================================================
+            function enqueuePrompt(rawText) {
+                const text = rawText.trim();
+                if (!text) return;
+
+                appendMessage('user', text, false);
+                userInput.value = '';
+                statusBanner.classList.add('hidden');
+
+                const cleanKey = apiKey.trim();
+                if (!cleanKey) {
+                    const msg = 'API Key missing. Tap **API KEY** at the top right and paste your Google Gemini API key (`AQ.` or `AIza`) to enable responses.';
+                    appendMessage('jarvis', msg, true);
+                    speakText('API key missing. Please tap the API key button to link your Gemini key.');
+                    settingsModal.classList.remove('hidden');
+                    return;
+                }
+
+                requestQueue.push(text);
+                updateQueueBadge();
+                processNextInQueue();
+            }
+
+            async function processNextInQueue() {
+                if (isProcessingQueue || requestQueue.length === 0) return;
+
+                isProcessingQueue = true;
+                const promptText = requestQueue.shift();
+                updateQueueBadge();
+                setSystemState('thinking');
+
+                conversationHistory.push({
+                    role: 'user',
+                    parts: [{ text: promptText }]
+                });
+
+                if (conversationHistory.length > MAX_HISTORY_TURNS) {
+                    conversationHistory = conversationHistory.slice(-MAX_HISTORY_TURNS);
+                }
+
+                try {
+                    const reply = await callGeminiWithFallback(apiKey.trim(), conversationHistory);
+
+                    conversationHistory.push({
+                        role: 'model',
+                        parts: [{ text: reply }]
+                    });
+
+                    appendMessage('jarvis', reply, true);
+
+                    if (requestQueue.length === 0) {
+                        speakText(reply);
+                    }
+                } catch (err) {
+                    if (conversationHistory.length && conversationHistory[conversationHistory.length - 1].role === 'user') {
+                        conversationHistory.pop();
+                    }
+                    appendMessage('jarvis', `⚠️ **Neural Link Notice:** ${err.message}\n\nVerify your \`AQ.\` or \`AIza\` key in **API KEY** settings.`, true);
+                } finally {
+                    isProcessingQueue = false;
+                    updateQueueBadge();
+                    if (requestQueue.length > 0) {
+                        processNextInQueue();
+                    } else if (currentState === 'thinking') {
+                        setSystemState('idle');
+                    }
+                }
+            }
+
+            chatForm.addEventListener('submit', (e) => {
+                e.preventDefault();
+                enqueuePrompt(userInput.value);
+            });
+
+            document.querySelectorAll('.quick-prompt').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const cleanText = btn.textContent.replace(/^[^\w]+/, '').trim();
+                    enqueuePrompt(cleanText);
+                });
+            });
+
+            clearChatBtn.addEventListener('click', () => {
+                if (activeAbortController) {
+                    try { activeAbortController.abort(); } catch (e) {}
+                }
+                requestQueue = [];
+                isProcessingQueue = false;
+                updateQueueBadge();
+                conversationHistory = [];
+                chatMessages.innerHTML = '';
+                setSystemState('idle');
+                appendMessage('jarvis', 'Memory buffer and queue cleared. Ready for new commands.', false);
+            });
+
+            // =====================================================================
+            // 8. SAFE TEXT-TO-SPEECH & VOICE RECOGNITION (WEBVIEW-SAFE)
+            // =====================================================================
+            function stopSpeaking() {
+                try {
+                    if ('speechSynthesis' in window) {
+                        window.speechSynthesis.cancel();
+                    }
+                } catch (e) {}
+                if (currentState === 'speaking') setSystemState('idle');
+            }
+
+            function speakText(rawText) {
+                if (!ttsEnabled) return;
+                try {
+                    if (!('speechSynthesis' in window)) return;
+                    window.speechSynthesis.cancel();
+
+                    // Strip markdown syntax for natural speech
+                    const cleanSpeech = rawText
+                        .replace(/```[\s\S]*?```/g, ' Code block provided on screen. ')
+                        .replace(/[*_#`~>]/g, '')
+                        .replace(/\s+/g, ' ')
+                        .trim();
+
+                    if (!cleanSpeech) return;
+
+                    const utterance = new SpeechSynthesisUtterance(cleanSpeech);
+                    utterance.rate = 1.04;
+                    utterance.pitch = 0.96;
+
+                    const voices = window.speechSynthesis.getVoices();
+                    const preferred = voices.find(v => /en-(GB|US)/i.test(v.lang) && /male|daniel|google uk|alex/i.test(v.name))
+                        || voices.find(v => /en/i.test(v.lang));
+                    if (preferred) utterance.voice = preferred;
+
+                    utterance.onstart = () => setSystemState('speaking');
+                    utterance.onend = () => { if (currentState === 'speaking') setSystemState('idle'); };
+                    utterance.onerror = () => { if (currentState === 'speaking') setSystemState('idle'); };
+
+                    window.speechSynthesis.speak(utterance);
+                } catch (e) {
+                    if (currentState === 'speaking') setSystemState('idle');
+                }
+            }
+
+            ttsToggleBtn.addEventListener('click', () => {
+                ttsEnabled = !ttsEnabled;
+                if (!ttsEnabled) stopSpeaking();
+                ttsIcon.className = ttsEnabled
+                    ? 'fa-solid fa-volume-high text-emerald-400'
+                    : 'fa-solid fa-volume-xmark text-rose-400';
+                if (ttsLabel) ttsLabel.textContent = ttsEnabled ? 'VOICE' : 'MUTED';
+            });
+
+            // Speech Recognition wrapped in try/catch
+            let recognition = null;
+            let isListening = false;
+
+            try {
+                const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+                if (SpeechRecognition) {
+                    recognition = new SpeechRecognition();
+                    recognition.lang = 'en-US';
+                    recognition.interimResults = false;
+                    recognition.maxAlternatives = 1;
+
+                    recognition.onstart = () => {
+                        isListening = true;
+                        stopSpeaking();
+                        setSystemState('listening');
+                        micBtn.classList.add('ring-2', 'ring-fuchsia-400');
+                    };
+
+                    recognition.onresult = (event) => {
+                        const transcript = event.results?.[0]?.[0]?.transcript || '';
+                        if (transcript) {
+                            userInput.value = transcript;
+                            enqueuePrompt(transcript);
+                        }
+                    };
+
+                    recognition.onerror = (event) => {
+                        isListening = false;
+                        micBtn.classList.remove('ring-2', 'ring-fuchsia-400');
+                        setSystemState('idle');
+                        if (event.error && event.error !== 'no-speech' && event.error !== 'aborted') {
+                            showBanner(`Mic notice: ${event.error}. You can type your message directly.`);
+                        }
+                    };
+
+                    recognition.onend = () => {
+                        isListening = false;
+                        micBtn.classList.remove('ring-2', 'ring-fuchsia-400');
+                        if (currentState === 'listening') setSystemState('idle');
+                    };
+                }
+            } catch (e) {
+                recognition = null;
+            }
+
+            function toggleVoiceInput() {
+                if (currentState === 'speaking') {
+                    stopSpeaking();
+                    return;
+                }
+                if (!recognition) {
+                    showBanner('Voice recognition unavailable in this browser. Type your command below.');
+                    userInput.focus();
+                    return;
+                }
+                try {
+                    if (isListening) {
+                        recognition.stop();
+                    } else {
+                        recognition.start();
+                    }
+                } catch (e) {
+                    isListening = false;
+                    setSystemState('idle');
+                }
+            }
+
+            micBtn.addEventListener('click', toggleVoiceInput);
+            reactorMicBtn.addEventListener('click', toggleVoiceInput);
+        });
+    </script>
+</body>
+</html>
